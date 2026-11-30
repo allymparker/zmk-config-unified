@@ -21,10 +21,42 @@ BOARD_NAME="nice_nano_v2"
 ADDITIONAL_SHIELDS=""
 fi
 
+if [ "$1" == "zen" ]; then
+  echo "Building for Corne-ish Zen keyboard"
+KEYBOARD_NAME="zen"
+fi
+
+if [ -z "$KEYBOARD_NAME" ]; then
+  echo "Unknown keyboard: $1 (expected charma, corne or zen)"
+  exit 1
+fi
+
 rm -rf .west
 
 west init -l config_$KEYBOARD_NAME && west update
 export "CMAKE_PREFIX_PATH=/keymap/zephyr:$CMAKE_PREFIX_PATH"
+
+# The Zen is a board (one per half), not a shield, and builds against
+# caksoylar's zen-v1+v2 ZMK fork (see config_zen/west.yml). Mirrors the old
+# build_zen.yaml: no SHIELD, no extra cmake args. Each half is a different
+# board, so settings_reset is built once per half.
+if [ "$KEYBOARD_NAME" == "zen" ]; then
+  mkdir -p /keymap/firmware/zen
+  for side in left right; do
+    west build -d /build/zen/${side} -p -b "corneish_zen_v2_${side}" \
+      -s /keymap/zmk/app \
+      -- -DZMK_CONFIG="/keymap/config_zen"
+
+    west build -d /build/zen/${side}_settings_reset -p -b "corneish_zen_v2_${side}" \
+      -s /keymap/zmk/app \
+      -- -DSHIELD="settings_reset" \
+      -DZMK_CONFIG="/keymap/config_zen"
+
+    cp /build/zen/${side}/zephyr/zmk.uf2 /keymap/firmware/zen/corneish_zen_v2_${side}.uf2
+    cp /build/zen/${side}_settings_reset/zephyr/zmk.uf2 /keymap/firmware/zen/corneish_zen_v2_${side}_settings_reset.uf2
+  done
+  exit 0
+fi
 
 west build -d /build/${KEYBOARD_NAME}/left -p -b "$BOARD_NAME" \
   -s /keymap/zmk/app \
